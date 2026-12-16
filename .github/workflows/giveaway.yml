@@ -2,9 +2,8 @@ name: Auto Giveaway
 
 on:
   schedule:
-    # Každých 15 minut (uprav podle potřeby)
     - cron: '*/15 * * * *'
-  workflow_dispatch: # Možnost spustit ručně z GitHubu
+  workflow_dispatch:
 
 jobs:
   run-giveaway:
@@ -18,7 +17,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run giveaway script
+      - name: Run giveaway
         env:
           KICKLET_TOKEN: ${{ secrets.KICKLET_TOKEN }}
           USER_ID: ${{ secrets.USER_ID }}
