@@ -22,10 +22,12 @@ function apiRequest(method, path, body = null) {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
+        console.log(`API ${method} ${path} → ${res.statusCode}`);
+        console.log('Response body:', data);
         try {
-          resolve({ status: res.statusCode, data: data ? JSON.parse(data) : null });
+          resolve({ status: res.statusCode, data: data ? JSON.parse(data) : null, raw: data });
         } catch (e) {
-          resolve({ status: res.statusCode, data: data });
+          resolve({ status: res.statusCode, data: null, raw: data });
         }
       });
     });
@@ -41,30 +43,21 @@ async function sendChatMessage(content) {
 }
 
 async function createGiveaway(keyword) {
-  // Endpoint podle podpory Kickletu
-  return apiRequest('POST', `/api/${USER_ID}/giveaway`, {
-    entryType: "keyword",
-    keyword: keyword,
-    costs: 0,
-    inactivityTimeout: 0,
-    chatMessage: false
-  });
-}
+  // Zkusíme několik možných variant
+  const attempts = [
+    { path: `/api/${USER_ID}/giveaway`, body: { entryType: "keyword", keyword, costs: 0 } },
+    { path: `/api/giveaway`, body: { entryType: "keyword", keyword, costs: 0 } },
+    { path: `/api/${USER_ID}/giveaways`, body: { entryType: "keyword", keyword, costs: 0 } },
+  ];
 
-async function stopGiveaway(id) {
-  return apiRequest('PATCH', `/api/${USER_ID}/giveaway/${id}/stop`);
-}
-
-async function getEntries(id) {
-  // Tento endpoint může být potřeba doladit podle skutečného API
-  return apiRequest('GET', `/api/${USER_ID}/giveaway/${id}/entries`);
-}
-
-async function addPoints(username, points) {
-  // Potřebuješ kickId – pro jednoduchost tady jen logujeme
-  // V reálu bys musel mít kickId a použít /api/stats/{kickId}/points/{viewer}/add/{points}
-  console.log(`Would add ${points} points to ${username}`);
-  return { success: true };
+  for (const attempt of attempts) {
+    console.log('Trying:', attempt.path);
+    const result = await apiRequest('POST', attempt.path, attempt.body);
+    if (result.status >= 200 && result.status < 300) {
+      return result;
+    }
+  }
+  return { status: 400, data: null };
 }
 
 function sleep(ms) {
@@ -77,53 +70,26 @@ async function main() {
     process.exit(1);
   }
 
+  console.log('USER_ID:', USER_ID);
+
   const word = WORDS[Math.floor(Math.random() * WORDS.length)];
   console.log('Selected word:', word);
 
-  // 1. Oznámení
-  await sendChatMessage(`🎁 Nová soutěž o ${POINTS_REWARD} bodů!`);
-  await sendChatMessage(`Napište přesně slovo **${word}** do chatu pro přihlášení. Máte 1 minutu.`);
+  // Nejdřív zkusíme jen poslat zprávu, ať ověříme token
+  console.log('Sending test message...');
+  const msg = await sendChatMessage('Test zprávy z GitHub Actions');
+  console.log('Message result:', msg.status);
 
-  // 2. Vytvoření giveaway
+  // Pak giveaway
   const created = await createGiveaway(word);
-  console.log('Create response:', created);
+  console.log('Final create result:', created);
 
-  const giveawayId = created.data?.id || created.data?.giveawayId;
-  if (!giveawayId) {
+  if (!created.data || created.status >= 400) {
     console.error('Failed to create giveaway');
     return;
   }
 
-  console.log('Giveaway created with ID:', giveawayId);
-
-  // 3. Počkej 60 sekund
-  console.log('Waiting 60 seconds...');
-  await sleep(60 * 1000);
-
-  // 4. Získej entries a ukonči
-  const entriesResult = await getEntries(giveawayId);
-  console.log('Entries:', entriesResult);
-
-  await stopGiveaway(giveawayId);
-  console.log('Giveaway stopped');
-
-  // 5. Vyhodnocení
-  const entries = entriesResult.data?.entries || entriesResult.data || [];
-  const usernames = [...new Set(
-    (Array.isArray(entries) ? entries : [])
-      .map(e => e.username || e.user || e)
-      .filter(Boolean)
-  )];
-
-  if (usernames.length > 0) {
-    const winner = usernames[Math.floor(Math.random() * usernames.length)];
-    await addPoints(winner, POINTS_REWARD);
-    await sendChatMessage(`🎉 Výherce soutěže je @${winner}! Získává ${POINTS_REWARD} bodů.`);
-  } else {
-    await sendChatMessage('Nikdo se do soutěže nepřihlásil.');
-  }
-
-  console.log('Done');
+  console.log('Success! Giveaway created.');
 }
 
 main().catch(err => {
