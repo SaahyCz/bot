@@ -2,6 +2,7 @@ const https = require('https');
 
 const TOKEN = process.env.KICKLET_TOKEN;
 const USER_ID = process.env.USER_ID;
+const POINTS_REWARD = 100;
 
 const WORDS = ["pávnička", "Tonny", "Boruačka", "join", "degrad", "rankup", "stx", "vigero", "10-50"];
 
@@ -21,12 +22,11 @@ function apiRequest(method, path, body = null) {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
-        console.log(`API ${method} ${path} → ${res.statusCode}`);
-        console.log('Response:', data || '(empty)');
+        console.log(`${method} ${path} → ${res.statusCode}`);
         try {
-          resolve({ status: res.statusCode, data: data ? JSON.parse(data) : null, raw: data });
+          resolve({ status: res.statusCode, data: data ? JSON.parse(data) : null });
         } catch (e) {
-          resolve({ status: res.statusCode, data: null, raw: data });
+          resolve({ status: res.statusCode, data: data });
         }
       });
     });
@@ -37,35 +37,57 @@ function apiRequest(method, path, body = null) {
   });
 }
 
+async function sendMessage(content) {
+  return apiRequest('POST', '/api/kick/message', { content });
+}
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
 async function main() {
   if (!TOKEN || !USER_ID) {
     console.error('Missing secrets');
     process.exit(1);
   }
 
+  console.log('Waiting 2 minutes before starting...');
+  await sleep(2 * 60 * 1000);
+
   const word = WORDS[Math.floor(Math.random() * WORDS.length)];
-  console.log('Word:', word);
+  console.log('Starting giveaway with word:', word);
 
-  const bodies = [
-    { entryType: "keyword", keyword: word, costs: 0 },
-    { entryType: "keyword", keyword: word, costs: 0, chatMessage: false },
-    { entryType: "keyword", keyword: word, costs: 0, inactivityTimeout: 0 },
-    { entryType: "keyword", keyword: word },
-    { type: "keyword", keyword: word, costs: 0 },
-    { keyword: word, costs: 0 },
-  ];
+  // Oznámení
+  await sendMessage(`🎁 Nová soutěž o ${POINTS_REWARD} bodů!`);
+  await sendMessage(`Napište přesně slovo **${word}** do chatu pro přihlášení. Máte 1 minutu.`);
 
-  for (const body of bodies) {
-    console.log('\nTrying body:', JSON.stringify(body));
-    const result = await apiRequest('POST', `/api/${USER_ID}/giveaway`, body);
-    if (result.status >= 200 && result.status < 300) {
-      console.log('SUCCESS!');
-      console.log(result);
-      return;
-    }
+  // Vytvoření giveaway
+  const created = await apiRequest('POST', `/api/${USER_ID}/giveaway`, {
+    entryType: "keyword",
+    keyword: word
+  });
+
+  const id = created.data?.id;
+  if (!id) {
+    console.error('Failed to create giveaway', created);
+    return;
   }
+  console.log('Created giveaway ID:', id);
 
-  console.log('\nAll attempts failed.');
+  // Čekání 1 minutu na přihlášení
+  console.log('Waiting 1 minute for entries...');
+  await sleep(60 * 1000);
+
+  // Ukončení
+  await apiRequest('PATCH', `/api/${USER_ID}/giveaway/${id}/stop`);
+  console.log('Giveaway stopped');
+
+  await sendMessage('Soutěž skončila.');
+
+  console.log('Done');
 }
 
-main().catch(console.error);
+main().catch(err => {
+  console.error(err);
+  process.exit(1);
+});
