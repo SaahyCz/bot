@@ -1,1 +1,25 @@
+name: Auto Giveaway
 
+on:
+  schedule:
+    # Každých 15 minut (uprav podle potřeby)
+    - cron: '*/15 * * * *'
+  workflow_dispatch: # Možnost spustit ručně z GitHubu
+
+jobs:
+  run-giveaway:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run giveaway script
+        env:
+          KICKLET_TOKEN: ${{ secrets.KICKLET_TOKEN }}
+          USER_ID: ${{ secrets.USER_ID }}
+        run: node giveaway.js
