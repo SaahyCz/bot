@@ -43,7 +43,6 @@ async function sendChatMessage(content) {
 }
 
 async function createGiveaway(keyword) {
-  // Zkusíme několik možných variant
   const attempts = [
     { path: `/api/${USER_ID}/giveaway`, body: { entryType: "keyword", keyword, costs: 0 } },
     { path: `/api/giveaway`, body: { entryType: "keyword", keyword, costs: 0 } },
@@ -60,10 +59,6 @@ async function createGiveaway(keyword) {
   return { status: 400, data: null };
 }
 
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
 async function main() {
   if (!TOKEN || !USER_ID) {
     console.error('Missing KICKLET_TOKEN or USER_ID');
@@ -75,12 +70,10 @@ async function main() {
   const word = WORDS[Math.floor(Math.random() * WORDS.length)];
   console.log('Selected word:', word);
 
-  // Nejdřív zkusíme jen poslat zprávu, ať ověříme token
   console.log('Sending test message...');
   const msg = await sendChatMessage('Test zprávy z GitHub Actions');
   console.log('Message result:', msg.status);
 
-  // Pak giveaway
   const created = await createGiveaway(word);
   console.log('Final create result:', created);
 
