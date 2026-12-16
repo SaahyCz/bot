@@ -2,7 +2,7 @@ const https = require('https');
 
 const TOKEN = process.env.KICKLET_TOKEN;
 const USER_ID = process.env.USER_ID;
-const KICK_ID = process.env.KICK_ID; // potřebuješ přidat i tohle secret
+const KICK_ID = process.env.KICK_ID;
 const POINTS_REWARD = 100;
 
 const WORDS = ["pávnička", "Tonny", "Boruačka", "join", "degrad", "rankup", "stx", "vigero", "10-50"];
@@ -24,6 +24,7 @@ function apiRequest(method, path, body = null) {
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
         console.log(`${method} ${path} → ${res.statusCode}`);
+        console.log('Response:', data || '(empty)');
         try {
           resolve({ status: res.statusCode, data: data ? JSON.parse(data) : null });
         } catch (e) {
@@ -43,12 +44,17 @@ async function sendMessage(content) {
 }
 
 async function addPoints(username, points) {
+  console.log('Trying to add points to:', username);
+  console.log('KICK_ID is set:', !!KICK_ID);
+
   if (!KICK_ID) {
-    console.log('KICK_ID not set, skipping points');
+    console.log('KICK_ID missing');
     return;
   }
-  // Endpoint pro přidání bodů
-  return apiRequest('PATCH', `/api/stats/${KICK_ID}/points/${username}/add/${points}`);
+
+  const path = `/api/stats/${KICK_ID}/points/${encodeURIComponent(username)}/add/${points}`;
+  console.log('Points path:', path);
+  return apiRequest('PATCH', path);
 }
 
 function sleep(ms) {
@@ -74,34 +80,28 @@ async function main() {
 
   const id = created.data?.id;
   if (!id) {
-    console.error('Failed to create', created);
+    console.error('Failed to create');
     return;
   }
-  console.log('Created ID:', id);
 
-  console.log('Waiting 60 seconds...');
+  console.log('Waiting 60s...');
   await sleep(60 * 1000);
 
   const entriesRes = await apiRequest('GET', `/api/${USER_ID}/giveaway/${id}/entry`);
   const entries = entriesRes.data?.entries || [];
   const usernames = entries.map(e => e.username).filter(Boolean);
 
-  console.log('Participants:', usernames);
-
   await apiRequest('PATCH', `/api/${USER_ID}/giveaway/${id}/stop`);
 
   if (usernames.length > 0) {
     const winner = usernames[Math.floor(Math.random() * usernames.length)];
-    await addPoints(winner, POINTS_REWARD);
+    console.log('Winner:', winner);
+    const pointsResult = await addPoints(winner, POINTS_REWARD);
+    console.log('Points result:', pointsResult);
     await sendMessage(`🎉 Výherce soutěže je @${winner}! Získává ${POINTS_REWARD} bodů.`);
   } else {
     await sendMessage('Nikdo se do soutěže nepřihlásil.');
   }
-
-  console.log('Done');
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+main().catch(console.error);
