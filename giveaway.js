@@ -2,6 +2,7 @@ const https = require('https');
 
 const TOKEN = process.env.KICKLET_TOKEN;
 const USER_ID = process.env.USER_ID;
+const KICK_ID = process.env.KICK_ID; // potřebuješ přidat i tohle secret
 const POINTS_REWARD = 100;
 
 const WORDS = ["pávnička", "Tonny", "Boruačka", "join", "degrad", "rankup", "stx", "vigero", "10-50"];
@@ -41,6 +42,15 @@ async function sendMessage(content) {
   return apiRequest('POST', '/api/kick/message', { content });
 }
 
+async function addPoints(username, points) {
+  if (!KICK_ID) {
+    console.log('KICK_ID not set, skipping points');
+    return;
+  }
+  // Endpoint pro přidání bodů
+  return apiRequest('PATCH', `/api/stats/${KICK_ID}/points/${username}/add/${points}`);
+}
+
 function sleep(ms) {
   return new Promise(r => setTimeout(r, ms));
 }
@@ -72,18 +82,17 @@ async function main() {
   console.log('Waiting 60 seconds...');
   await sleep(60 * 1000);
 
-  // Získání entries
   const entriesRes = await apiRequest('GET', `/api/${USER_ID}/giveaway/${id}/entry`);
   const entries = entriesRes.data?.entries || [];
   const usernames = entries.map(e => e.username).filter(Boolean);
 
   console.log('Participants:', usernames);
 
-  // Ukončení
   await apiRequest('PATCH', `/api/${USER_ID}/giveaway/${id}/stop`);
 
   if (usernames.length > 0) {
     const winner = usernames[Math.floor(Math.random() * usernames.length)];
+    await addPoints(winner, POINTS_REWARD);
     await sendMessage(`🎉 Výherce soutěže je @${winner}! Získává ${POINTS_REWARD} bodů.`);
   } else {
     await sendMessage('Nikdo se do soutěže nepřihlásil.');
